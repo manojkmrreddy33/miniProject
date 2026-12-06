@@ -1,0 +1,15 @@
+import React, { useState, useEffect } from 'react'; import api from '../api'; import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+export default function Market() {
+  const [c, setC] = useState(''); const [rows, setRows] = useState([]); const [trend, setTrend] = useState([]); const [cmp, setCmp] = useState([]); const [x, setX] = useState({ qty: '', price: '', transport: '', storage: '', other: '' });
+  const [loaded, setLoaded] = useState(false);
+  const run = async name => { const rs = (await api.get('/market', { params: { commodity: name } })).data; setRows(rs); const com = name || rs[0]?.commodity; if (com) { setC(com); setTrend((await api.get('/market/trend', { params: { commodity: com } })).data.map(t => ({ ...t, date: t.date?.slice(0, 10) }))); setCmp((await api.get('/market/compare', { params: { commodity: com } })).data); } else { setTrend([]); setCmp([]); } setLoaded(true); };
+  useEffect(() => { run(''); }, []); const search = () => run(c);
+  const gross = x.qty * x.price, net = gross - (+x.transport + +x.storage + +x.other);
+  return <><div className="bar"><input placeholder="Commodity (e.g. Tomato)" value={c} onKeyDown={e => e.key === 'Enter' && search()} onChange={e => setC(e.target.value)} /><button onClick={search}>Search</button></div>
+    {loaded && !rows.length && <div className="box" style={{ marginBottom: 16 }}>No price records found. Ask an admin to import market prices, or try another commodity name.</div>}
+    <div className="box" style={{ height: 300, marginBottom: 16 }}><h4 style={{ marginTop: 0 }}>Actual modal price trend{c ? ' · ' + c : ''}</h4><ResponsiveContainer width="100%" height="85%"><LineChart data={trend}><XAxis dataKey="date" /><YAxis /><Tooltip /><Legend /><Line dataKey="modalPrice" stroke="#2e7d32" /><Line dataKey="minPrice" stroke="#9ccc65" /><Line dataKey="maxPrice" stroke="#1b5e20" /></LineChart></ResponsiveContainer></div>
+    <div className="box tbl" style={{ marginBottom: 16 }}><h4>Compare latest price across markets</h4><table><tbody>{cmp.map(m => <tr key={m._id}><td>{m._id}</td><td>₹{m.modalPrice}</td><td>{m.date?.slice(0, 10)}</td><td></td></tr>)}</tbody></table></div>
+    <div className="box tbl" style={{ marginBottom: 16 }}><table><thead><tr><th>Date</th><th>Market</th><th>Min/Max/Modal</th><th>Source</th></tr></thead><tbody>{rows.map(p => <tr key={p._id}><td>{p.date?.slice(0, 10)}</td><td>{p.market}, {p.district}</td><td>{p.minPrice}/{p.maxPrice}/{p.modalPrice}</td><td><span className="badge">{p.dataType || 'MARKET DATA'}</span> · updated {new Date(p.updatedAt).toLocaleDateString()}</td></tr>)}</tbody></table></div>
+    {localStorage.getItem('role') === 'farmer' && <div className="box bar"><h4 style={{ width: '100%' }}>Net realisation calculator</h4>{[['qty', 'Quantity'], ['price', 'Selling price ₹'], ['transport', 'Transport'], ['storage', 'Storage'], ['other', 'Other']].map(([k, l]) => <input key={k} placeholder={l} onChange={e => setX({ ...x, [k]: e.target.value })} />)}
+      <b>Gross ₹{gross || 0} · Net realisation ₹{net || 0}</b></div>}</>;
+}
